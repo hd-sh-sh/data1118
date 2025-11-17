@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>필통 속 물건 시각화 (동적 입력)</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js 로드 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <!-- Chart.js 데이터 레이블 플러그인 로드 -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <!-- Noto Sans KR 폰트 로드 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+      /* Noto Sans KR 폰트를 기본 폰트로 설정 */
+      body {
+        font-family: 'Noto Sans KR', sans-serif;
+      }
+      /* 숫자 입력 필드의 스피너 버튼 숨기기 */
+      input[type='number']::-webkit-inner-spin-button,
+      input[type='number']::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      input[type='number'] {
+        -moz-appearance: textfield;
+      }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+
+    <div class="container mx-auto max-w-6xl bg-white p-6 md:p-10 rounded-xl shadow-lg">
+        
+        <!-- 제목 -->
+        <h1 class="text-3xl font-bold text-center mb-8 text-gray-800">
+            우리 모둠 친구들의 필통 속엔 뭐가 있을까?
+        </h1>
+
+        <!-- 데이터 입력 폼 -->
+        <form id="dataForm" class="mb-10 p-6 bg-gray-50 rounded-lg shadow-inner">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4 items-end">
+                <!-- 사용자 이름 -->
+                <div>
+                    <label for="userName" class="block text-sm font-medium text-gray-700 mb-1">사용자 이름</label>
+                    <input type="text" id="userName" name="userName" required class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <!-- 볼펜 -->
+                <div>
+                    <label for="penCount" class="block text-sm font-medium text-gray-700 mb-1">볼펜(자루)</label>
+                    <input type="number" id="penCount" name="penCount" min="0" value="0" required class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <!-- 샤프 -->
+                <div>
+                    <label for="sharpCount" class="block text-sm font-medium text-gray-700 mb-1">샤프(자루)</label>
+                    <input type="number" id="sharpCount" name="sharpCount" min="0" value="0" required class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <!-- 지우개 -->
+                <div>
+                    <label for="eraserCount" class="block text-sm font-medium text-gray-700 mb-1">지우개(개)</label>
+                    <input type="number" id="eraserCount" name="eraserCount" min="0" value="0" required class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <!-- 돈 -->
+                <div>
+                    <label for="moneyCount" class="block text-sm font-medium text-gray-700 mb-1">돈(만원)</label>
+                    <input type="number" id="moneyCount" name="moneyCount" min="0" value="0" required class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <!-- 추가 버튼 -->
+                <button type="submit" class="w-full bg-blue-600 text-white p-2 rounded-md shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 h-10">
+                    추가하기
+                </button>
+            </div>
+            <!-- 오류 메시지 영역 -->
+            <div id="errorMessage" class="text-red-600 text-sm mt-2 font-medium hidden"></div>
+        </form>
+
+        <!-- 차트가 그려질 캔버스 -->
+        <div class="w-full h-96 mb-10">
+            <canvas id="myChart"></canvas>
+        </div>
+
+        <!-- 데이터 테이블 섹션 -->
+        <div class="mb-4 flex justify-between items-center">
+            <h2 class="text-2xl font-semibold text-gray-700">데이터 표</h2>
+            <button id="copyButton" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-md font-medium hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2 transition-all duration-200">
+                표 복사하기
+            </button>
+        </div>
+        <div class="overflow-x-auto">
+            <!-- 테이블에 ID 추가 -->
+            <table id="resultsTable" class="min-w-full table-auto border-collapse">
+                <thead>
+                    <!-- 테이블 헤더 (동적 추가) -->
+                    <tr id="tableHeaderRow" class="border-b border-t border-gray-300">
+                        <th class="p-3 text-left font-semibold text-gray-700 sticky left-0 bg-white z-10">항목</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- 볼펜 행 -->
+                    <tr id="penRow" class="border-b border-gray-200">
+                        <td class="p-3 text-left font-semibold text-gray-600 flex items-center sticky left-0 bg-white z-10">
+                            <span class="w-3 h-3 rounded-full bg-[#4E9F3D] mr-2"></span>
+                            볼펜(자루)
+                        </td>
+                    </tr>
+                    <!-- 샤프 행 -->
+                    <tr id="sharpRow" class="border-b border-gray-200">
+                        <td class="p-3 text-left font-semibold text-gray-600 flex items-center sticky left-0 bg-white z-10">
+                            <span class="w-3 h-3 rounded-full bg-[#9ED53A] mr-2"></span>
+                            샤프(자루)
+                        </td>
+                    </tr>
+                    <!-- 지우개 행 -->
+                    <tr id="eraserRow" class="border-b border-gray-200">
+                        <td class="p-3 text-left font-semibold text-gray-600 flex items-center sticky left-0 bg-white z-10">
+                            <span class="w-3 h-3 rounded-full bg-[#F8B400] mr-2"></span>
+                            지우개(개)
+                        </td>
+                    </tr>
+                    <!-- 돈 행 -->
+                    <tr id="moneyRow" class="border-b border-gray-300">
+                        <td class="p-3 text-left font-semibold text-gray-600 flex items-center sticky left-0 bg-white z-10">
+                            <span class="w-3 h-3 rounded-full bg-[#D22B2B] mr-2"></span>
+                            돈(만원)
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <script>
+        // Chart.js 데이터 레이블 플러그인 등록
+        Chart.register(ChartDataLabels);
+
+        // 차트 데이터 (초기 상태: 비어있음)
+        const data = {
+            labels: [], // 사용자 이름이 여기에 추가됩니다.
+            datasets: [
+                {
+                    label: '볼펜(자루)',
+                    data: [], // 볼펜 데이터
+                    backgroundColor: '#4E9F3D',
+                    borderRadius: 4
+                },
+                {
+                    label: '샤프(자루)',
+                    data: [], // 샤프 데이터
+                    backgroundColor: '#9ED53A',
+                    borderRadius: 4
+                },
+                {
+                    label: '지우개(개)',
+                    data: [], // 지우개 데이터
+                    backgroundColor: '#F8B400',
+                    borderRadius: 4
+                },
+                {
+                    label: '돈(만원)',
+                    data: [], // 돈 데이터
+                    backgroundColor: '#D22B2B',
+                    borderRadius: 4
+                }
+            ]
+        };
+
+        // 차트 옵션
+        const options = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+                duration: 500 // 데이터 추가 시 부드러운 애니메이션
+            },
+            plugins: {
+                legend: {
+                    position: 'top',
+                    align: 'center',
+                    labels: {
+                        boxWidth: 20,
+                        padding: 20,
+                        font: {
+                            size: 14,
+                            weight: '500'
+                        }
+                    }
+                },
+                datalabels: {
+                    anchor: 'end',
+                    align: 'top',
+                    formatter: (value) => {
+                        return value > 0 ? value : null; // 0은 표시 안함
+                    },
+                    font: {
+                        weight: 'bold',
+                        size: 14
+                    },
+                    color: '#333'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        stepSize: 1,
+                        font: {
+                            size: 12
+                        }
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    ticks: {
+                        font: {
+                            size: 14,
+                            weight: '500'
+                        }
+                    }
+                }
+            },
+            categoryPercentage: 0.8,
+            barPercentage: 0.8
+        };
+
+        // 차트 생성
+        const ctx = document.getElementById('myChart').getContext('2d');
+        const myChart = new Chart(ctx, {
+            type: 'bar',
+            data: data,
+            options: options
+        });
+
+        // DOM 요소 가져오기
+        const dataForm = document.getElementById('dataForm');
+        const errorMessage = document.getElementById('errorMessage');
+        const tableHeaderRow = document.getElementById('tableHeaderRow');
+        const copyButton = document.getElementById('copyButton'); // 복사 버튼
+        const resultsTable = document.getElementById('resultsTable'); // 테이블
+        
+        // 테이블 행에 데이터 셀을 추가하는 헬퍼 함수
+        function addDataCell(rowId, data) {
+            const row = document.getElementById(rowId);
+            const cell = document.createElement('td');
+            cell.className = 'p-3 text-center text-gray-800';
+            cell.textContent = data;
+            row.appendChild(cell);
+        }
+
+        // 폼 제출 이벤트 리스너
+        dataForm.addEventListener('submit', function(event) {
+            event.preventDefault(); // 폼 기본 제출(새로고침) 방지
+            
+            // 오류 메시지 초기화
+            errorMessage.classList.add('hidden');
+            errorMessage.textContent = '';
+
+            // 폼에서 값 가져오기
+            const name = document.getElementById('userName').value.trim();
+            const pen = parseInt(document.getElementById('penCount').value) || 0;
+            const sharp = parseInt(document.getElementById('sharpCount').value) || 0;
+            const eraser = parseInt(document.getElementById('eraserCount').value) || 0;
+            const money = parseInt(document.getElementById('moneyCount').value) || 0;
+
+            // 유효성 검사: 이름
+            if (!name) {
+                errorMessage.textContent = '사용자 이름을 입력해주세요.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            // 유효성 검사: 중복 이름
+            if (myChart.data.labels.includes(name)) {
+                errorMessage.textContent = '이미 존재하는 이름입니다. 다른 이름을 입력해주세요.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+
+            // 1. 차트 데이터 업데이트
+            myChart.data.labels.push(name);
+            myChart.data.datasets[0].data.push(pen);
+            myChart.data.datasets[1].data.push(sharp);
+            myChart.data.datasets[2].data.push(eraser);
+            myChart.data.datasets[3].data.push(money);
+            
+            // 차트 다시 그리기
+            myChart.update();
+
+            // 2. 테이블 업데이트
+            // 헤더(이름) 추가
+            const newHeaderCell = document.createElement('th');
+            newHeaderCell.className = 'p-3 text-center font-semibold text-gray-700';
+            newHeaderCell.textContent = name;
+            tableHeaderRow.appendChild(newHeaderCell);
+
+            // 각 행에 데이터 추가
+            addDataCell('penRow', pen);
+            addDataCell('sharpRow', sharp);
+            addDataCell('eraserRow', eraser);
+            addDataCell('moneyRow', money);
+
+            // 폼 초기화
+            dataForm.reset();
+            // 이름 입력란에 다시 포커스
+            document.getElementById('userName').focus();
+        });
+
+        // --- 신규 추가: 표 복사 이벤트 리스너 ---
+        copyButton.addEventListener('click', function() {
+            let tableDataString = '';
+            
+            // 테이블의 모든 행(rows)을 순회
+            for (let i = 0; i < resultsTable.rows.length; i++) {
+                const row = resultsTable.rows[i];
+                let rowString = '';
+                
+                // 현재 행의 모든 셀(cells)을 순회 (th, td 포함)
+                for (let j = 0; j < row.cells.length; j++) {
+                    // .trim()으로 공백 제거, '\t' (탭)으로 셀 구분
+                    rowString += row.cells[j].textContent.trim();
+                    if (j < row.cells.length - 1) {
+                        rowString += '\t'; // 탭 문자로 열 구분
+                    }
+                }
+                // '\n' (새 줄)으로 행 구분
+                tableDataString += rowString + '\n';
+            }
+
+            // 클립보드에 복사 (iFrame/보안 제약 고려 Fallback 포함)
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(tableDataString).then(() => {
+                    showCopyFeedback(true);
+                }).catch(err => {
+                    console.warn('Clipboard API failed, using fallback.', err);
+                    fallbackCopyTextToClipboard(tableDataString);
+                });
+            } else {
+                console.warn('Clipboard API not available, using fallback.');
+                fallbackCopyTextToClipboard(tableDataString);
+            }
+        });
+
+        // 구형 브라우저/iFrame 환경을 위한 Fallback 복사 함수
+        function fallbackCopyTextToClipboard(text) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            
+            // 화면 밖으로 숨김
+            textArea.style.position = 'fixed';
+            textArea.style.top = 0;
+            textArea.style.left = 0;
+            textArea.style.width = '2em';
+            textArea.style.height = '2em';
+            textArea.style.padding = 0;
+            textArea.style.border = 'none';
+            textArea.style.outline = 'none';
+            textArea.style.boxShadow = 'none';
+            textArea.style.background = 'transparent';
+
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            try {
+                const successful = document.execCommand('copy');
+                showCopyFeedback(successful);
+            } catch (err) {
+                console.error('Fallback: Oops, unable to copy', err);
+                showCopyFeedback(false);
+            }
+
+            document.body.removeChild(textArea);
+        }
+
+        // 복사 성공/실패 시 사용자 피드백 함수
+        function showCopyFeedback(success) {
+            const originalText = '표 복사하기';
+            if (success) {
+                copyButton.textContent = '복사 완료!';
+                copyButton.classList.remove('bg-gray-200', 'text-gray-700', 'bg-red-500');
+                copyButton.classList.add('bg-green-500', 'text-white');
+            } else {
+                copyButton.textContent = '복사 실패';
+                copyButton.classList.remove('bg-gray-200', 'text-gray-700', 'bg-green-500');
+                copyButton.classList.add('bg-red-500', 'text-white');
+            }
+
+            // 2초 후에 원래대로 복귀
+            setTimeout(() => {
+                copyButton.textContent = originalText;
+                copyButton.classList.remove('bg-green-500', 'text-white', 'bg-red-500');
+                copyButton.classList.add('bg-gray-200', 'text-gray-700');
+            }, 2000);
+        }
+
+    </script>
+
+</body>
+</html>
